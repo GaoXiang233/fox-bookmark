@@ -91,6 +91,18 @@
         <div id="scanScopeContainer" class="scan-scope">
             <!-- Dynamically populated -->
         </div>
+        <div class="search-bar" id="searchBar" style="display: none;">
+            <div class="search-input-wrapper">
+                <i>🔍</i>
+                <input type="text" id="searchInput" class="search-input" placeholder="搜索书签标题或URL...">
+            </div>
+            <div class="search-filters">
+                <button type="button" class="filter-btn" data-filter="all" data-i18n="filterAll">全部</button>
+                <button type="button" class="filter-btn" data-filter="url" data-i18n="filterUrl">URL匹配</button>
+                <button type="button" class="filter-btn" data-filter="title" data-i18n="filterTitle">标题匹配</button>
+                <button type="button" class="filter-btn" data-filter="domain" data-i18n="filterDomain">域名匹配</button>
+            </div>
+        </div>
 		<div class="button-group">
 			<button id="checkDuplicate" data-i18n="checkDuplicate">检测重复书签</button>
 		</div>

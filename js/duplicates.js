@@ -1,5 +1,4 @@
 document.addEventListener('DOMContentLoaded', async () => {
-  // Initialize Common Logic (includes I18n, Modals, etc.)
   if (window.AppCommon) {
     await AppCommon.init();
   } else {
@@ -8,7 +7,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const totalBookmarksElement = document.getElementById('totalBookmarks');
   
-  // Display Version
   const versionElement = document.getElementById('app-version');
   if (versionElement) {
     const manifest = chrome.runtime.getManifest();
@@ -24,14 +22,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const smartSelectBtn = document.getElementById('smartSelect');
   const cancelBtn = document.getElementById('cancel');
 
-  // Statistics
   const scanDurationEl = document.getElementById('scan-duration');
   const totalBookmarksEl = document.getElementById('total-bookmarks');
   const scannedBookmarksEl = document.getElementById('scanned-bookmarks');
   const duplicateUrlsEl = document.getElementById('duplicate-urls');
   const duplicateBookmarksEl = document.getElementById('duplicate-bookmarks');
 
-  // Initial total count
   try {
     const bookmarks = await chrome.bookmarks.getTree();
     const allBookmarks = getAllBookmarks(bookmarks);
@@ -42,6 +38,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   let currentBookmarks = [];
+  let currentDuplicateGroups = [];
   let startTime;
   let scannedCount = 0;
   let duplicateUrlsCount = 0;
@@ -57,21 +54,125 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (duplicateBookmarksEl) duplicateBookmarksEl.textContent = duplicateBookmarksCount;
   }
 
-  function getMessage(messageName) {
-    return I18n.t(messageName);
+  function getMatchTypeDisplay(matchType) {
+    const typeMap = {
+      'url': { class: 'match-url', text: I18n.t('matchUrl') || 'URL匹配' },
+      'title': { class: 'match-title', text: I18n.t('matchTitle') || '标题匹配' },
+      'domain': { class: 'match-domain', text: I18n.t('matchDomain') || '域名匹配' },
+      'title-domain': { class: 'match-title-domain', text: I18n.t('matchTitleDomain') || '标题+域名' }
+    };
+    return typeMap[matchType] || typeMap['url'];
   }
 
-  // Check Duplicate Bookmarks
+  function getMatchModeDisplay() {
+    const mode = AppCommon.matchMode || 'all';
+    const modeMap = {
+      'url': I18n.t('modeUrl') || '仅URL',
+      'title': I18n.t('modeTitle') || '仅标题',
+      'domain': I18n.t('modeDomain') || '仅域名',
+      'title-domain': I18n.t('modeTitleDomain') || '标题+域名',
+      'all': I18n.t('modeAll') || '全部匹配'
+    };
+    return modeMap[mode] || modeMap['all'];
+  }
+
+  function renderDuplicateGroup(group, groupIndex) {
+    const primaryBookmark = group.bookmarks[0];
+    const similarity = group.similarity || 100;
+    
+    let groupHeader = '';
+    if (group.type === 'url') {
+      groupHeader = `<div class="group-header">URL：<a target="_blank" href="${group.url}">${group.url}</a></div>`;
+    } else if (group.type === 'title') {
+      groupHeader = `<div class="group-header">标题：${group.title}</div>`;
+    } else if (group.type === 'domain') {
+      groupHeader = `<div class="group-header">域名：${group.domain} (相似度: ${similarity}%)</div>`;
+    } else if (group.type === 'title-domain') {
+      groupHeader = `<div class="group-header">标题+域名：${group.domain} (相似度: ${similarity}%)</div>`;
+    }
+
+    const bookmarksHtml = group.bookmarks.map((bookmark, index) => {
+      const matchType = getMatchTypeDisplay(bookmark.matchType || group.type);
+      const isOriginal = index === 0;
+      
+      return `
+        <div class="bookmark-item" data-id="${bookmark.id}" data-group="${groupIndex}" data-title="${bookmark.title || ''}" data-url="${bookmark.url || ''}" data-match-type="${bookmark.matchType || group.type}">
+          <input type="checkbox" data-id="${bookmark.id}" data-date-added="${bookmark.dateAdded || 0}" data-group="${groupIndex}" ${isOriginal ? '' : 'checked'}>
+          <div class="bookmark-info">
+            <div class="bookmark-title">
+              ${bookmark.title || I18n.t('untitled') || '无标题'}
+              ${isOriginal ? `<span class="tag tag-success">${I18n.t('original') || '原始'}</span>` : ''}
+              <span class="tag ${matchType.class}">${matchType.text}</span>
+            </div>
+            <div class="bookmark-url"><a target="_blank" href="${bookmark.url}">${bookmark.url}</a></div>
+            <div class="bookmark-path">${bookmark.path ? bookmark.path.replace(/>[^>]*$/, '') : ''}</div>
+            <div class="similarity-indicator" style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+              <div class="similarity-bar" style="flex: 1; height: 4px; background: var(--background-secondary); border-radius: 2px; overflow: hidden;">
+                <div class="similarity-bar-fill" style="height: 100%; width: ${similarity}%; background: ${similarity >= 80 ? 'var(--success-color)' : similarity >= 60 ? 'var(--warning-color)' : 'var(--danger-color)'}; border-radius: 2px; transition: width 0.3s ease;"></div>
+              </div>
+              <span style="font-size: 12px; color: var(--text-tertiary);">${similarity}%</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="duplicate-group" data-group-index="${groupIndex}" data-group-type="${group.type}">
+        ${groupHeader}
+        ${bookmarksHtml}
+      </div>
+    `;
+  }
+
+  function displayResults(duplicateGroups, duration) {
+    resultsContainer.style.display = 'block';
+    actionButtons.style.display = 'flex';
+    smartSelectBtn.style.display = 'inline-block';
+    
+    const searchBar = document.getElementById('searchBar');
+    if (searchBar) searchBar.style.display = 'block';
+
+    if (duplicateGroups.length === 0) {
+      duplicateList.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">✨</div>
+          <h3>${I18n.t('noDuplicateFound')}</h3>
+          <p>${I18n.t('noDuplicateFoundDesc') || '没有发现重复的书签！'}</p>
+          <p style="font-size: 12px; color: var(--text-tertiary); margin-top: 8px;">
+            ${I18n.t('currentMatchMode') || '当前匹配模式'}: ${getMatchModeDisplay()}
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    const summaryHtml = `
+      <div class="bookmark-item" style="background: var(--background-secondary); border-bottom: 2px solid var(--primary-color);">
+        <div style="flex: 1;">
+          <div style="font-weight: 600; color: var(--text-primary);">
+            ${I18n.t('duplicateScanSummary', { count: duplicateGroups.length, duration: duration })}
+          </div>
+          <div style="font-size: 12px; color: var(--text-tertiary); margin-top: 4px;">
+            ${I18n.t('currentMatchMode') || '当前匹配模式'}: ${getMatchModeDisplay()}
+            ${AppCommon.titleSimilarity ? ` | ${I18n.t('titleSimilarity') || '标题相似度'}: ${AppCommon.titleSimilarity}%` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    duplicateList.innerHTML = summaryHtml + duplicateGroups.map((group, index) => renderDuplicateGroup(group, index)).join('');
+  }
+
   checkDuplicateBtn.addEventListener('click', async () => {
     resetUI();
     startTime = Date.now();
     
-    // Get scope
     const scopeCheckboxes = document.querySelectorAll('input[name="scanScope"]:checked');
     const selectedIds = Array.from(scopeCheckboxes).map(cb => cb.value);
     
     if (selectedIds.length === 0) {
-      alert(I18n.t('selectScope'));
+      AppCommon.showToast(I18n.t('selectScope'), 'warning');
       return;
     }
 
@@ -85,32 +186,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     duplicateBookmarksCount = 0;
     updateStats();
 
-    const urlMap = new Map();
+    AppCommon.showToast(`${I18n.t('scanning')}...`, 'info');
 
-    // Group by URL
-    currentBookmarks.forEach(bookmark => {
-      const normalizedUrl = normalizeUrl(bookmark.url);
-      if (!urlMap.has(normalizedUrl)) {
-        urlMap.set(normalizedUrl, []);
-      }
-      urlMap.get(normalizedUrl).push(bookmark);
-    });
+    currentDuplicateGroups = AppCommon.findDuplicateBookmarks(currentBookmarks);
 
-    // Filter duplicates
-    const duplicateGroups = Array.from(urlMap.entries())
-      .filter(([_, bookmarks]) => bookmarks.length > 1)
-      .map(([url, bookmarks]) => ({ url, bookmarks }));
-
-    duplicateUrlsCount = duplicateGroups.length;
-    duplicateBookmarksCount = duplicateGroups.reduce((acc, group) => acc + group.bookmarks.length, 0);
+    duplicateUrlsCount = currentDuplicateGroups.length;
+    duplicateBookmarksCount = currentDuplicateGroups.reduce((acc, group) => acc + group.bookmarks.length, 0);
 
     const endTime = Date.now();
     const duration = ((endTime - startTime) / 1000).toFixed(1);
     updateStats();
-    displayResults(duplicateGroups, I18n.t('duplicate'), duration);
+    displayResults(currentDuplicateGroups, duration);
 
     const totalFound = duplicateBookmarksCount;
     lastDuplicateScanId = AppCommon.addScanHistory('duplicate', scannedCount, totalFound, duration);
+    
+    AppCommon.showToast(
+      `${I18n.t('scanCompleted')} - 发现 ${duplicateUrlsCount} 组, ${duplicateBookmarksCount} 个重复书签`, 
+      'success'
+    );
   });
 
   selectAllDuplicate.addEventListener('change', () => {
@@ -152,7 +246,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateTotalBookmarks();
   initScanScope();
 
-  // Smart Select
   smartSelectBtn.addEventListener('click', () => {
     const groups = document.querySelectorAll('.duplicate-group');
     let totalChecked = 0;
@@ -175,43 +268,39 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
     
-    alert(I18n.t('smartKeepAlert', { count: totalChecked }));
+    AppCommon.showToast(I18n.t('smartKeepAlert', { count: totalChecked }), 'info');
   });
 
-  // Shortcuts
   document.addEventListener('keydown', (e) => {
-    // Alt + D : Duplicate Scan
-    if (e.altKey && (e.code === 'KeyD' || e.key === 'd')) {
-        e.preventDefault();
-        if (checkDuplicateBtn) checkDuplicateBtn.click();
+    if (AppCommon.checkShortcut(e, 'checkDuplicate')) {
+      e.preventDefault();
+      if (checkDuplicateBtn) checkDuplicateBtn.click();
     }
-    // Alt + Delete : Delete Selected
-    if (e.altKey && (e.code === 'Delete' || e.code === 'Backspace')) {
-        e.preventDefault();
-        if (actionButtons && actionButtons.style.display !== 'none') {
-            deleteSelectedBtn.click();
-        }
+    if (AppCommon.checkShortcut(e, 'deleteSelected')) {
+      e.preventDefault();
+      if (actionButtons && actionButtons.style.display !== 'none') {
+        deleteSelectedBtn.click();
+      }
     }
   });
 
-  // Delete Selected
   deleteSelectedBtn.addEventListener('click', async () => {
     const currentList = duplicateList;
     const selectAllBox = selectAllDuplicate;
 
     const selectedCheckboxes = Array.from(currentList.querySelectorAll('input[type="checkbox"]:checked'));
     if (selectedCheckboxes.length === 0) {
-      alert(I18n.t('selectItem'));
+      AppCommon.showToast(I18n.t('selectItem'), 'warning');
       return;
     }
 
     const itemsToDelete = selectedCheckboxes.map(checkbox => ({
       id: checkbox.dataset.id,
       type: checkbox.dataset.type || 'bookmark',
+      groupIndex: checkbox.dataset.group,
       checkbox
     }));
 
-    // Remove from UI
     itemsToDelete.forEach(item => {
       const bookmarkItem = item.checkbox.closest('.bookmark-item');
       if (bookmarkItem) {
@@ -219,11 +308,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
 
-    // Move to Recycle Bin via AppCommon
     const itemsForCommon = itemsToDelete.map(i => ({ id: i.id }));
     const successCount = await AppCommon.moveToRecycleBin(itemsForCommon);
       
-    // Update local list
     itemsToDelete.forEach(item => {
       const index = currentBookmarks.findIndex(b => b.id === item.id);
       if (index !== -1) {
@@ -231,11 +318,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
 
-    // Remove empty groups
     const groups = currentList.querySelectorAll('.duplicate-group');
     groups.forEach(group => {
         if (group.querySelectorAll('.bookmark-item').length === 0) {
             group.remove();
+            duplicateUrlsCount = Math.max(0, duplicateUrlsCount - 1);
         }
     });
     
@@ -243,16 +330,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     const summaryElement = currentList.firstElementChild;
     const duration = startTime ? ((Date.now() - startTime) / 1000).toFixed(1) : 0;
     
-    if (summaryElement) {
-        summaryElement.innerHTML = I18n.t('duplicateScanSummary', { count: remainingGroups, duration: duration });
+    if (summaryElement && summaryElement.querySelector('div')) {
+        const firstDiv = summaryElement.querySelector('div');
+        if (firstDiv) {
+          firstDiv.innerHTML = I18n.t('duplicateScanSummary', { count: remainingGroups, duration: duration });
+        }
     }
 
+    duplicateBookmarksCount -= successCount;
     updateStats();
     
     if (lastDuplicateScanId) {
         AppCommon.updateHistoryCleaned(lastDuplicateScanId, successCount);
     }
-    alert(I18n.t('moveToRecycleSuccess', { count: successCount }));
+    AppCommon.showToast(I18n.t('moveToRecycleSuccess', { count: successCount }), 'success');
     selectAllBox.checked = false;
   });
 
@@ -274,53 +365,75 @@ document.addEventListener('DOMContentLoaded', async () => {
     return result;
   }
 
-  function normalizeUrl(url) {
-    try {
-      return new URL(url).href;
-    } catch {
-      return url;
-    }
-  }
-
-  function displayResults(duplicateGroups, type, duration) {
-    resultsContainer.style.display = 'block';
-    actionButtons.style.display = 'flex';
-    smartSelectBtn.style.display = 'inline-block';
-
-    if (duplicateGroups.length === 0) {
-      duplicateList.innerHTML = `<div class="bookmark-item">${I18n.t('noDuplicateFound')}</div>`;
-      return;
-    }
-
-    duplicateList.innerHTML = `
-      <div class="bookmark-item">${I18n.t('duplicateScanSummary', { count: duplicateGroups.length, duration: duration })}</div>
-      ${duplicateGroups
-        .map(group => `
-          <div class="duplicate-group">
-            <div class="group-header">URL：<a target="_blank" href="${group.url}">${group.url}</a></div>
-            ${group.bookmarks
-            .map(bookmark => `
-                <div class="bookmark-item">
-                  <input type="checkbox" data-id="${bookmark.id}" data-date-added="${bookmark.dateAdded || 0}">
-                  <div class="bookmark-info">
-                    <div class="bookmark-title">${bookmark.title}</div>
-                    <div class="bookmark-url"><a target="_blank" href="${bookmark.url}">${bookmark.url}</a></div>
-                    <div class="bookmark-path">${bookmark.path.replace(/>[^>]*$/, '')}</div>
-                    <div class="bookmark-state">${I18n.t('duplicate')}</div>
-                  </div>
-                </div>
-              `)
-            .join('')
-          }
-          </div>
-        `)
-        .join('')
-      }`;
-  }
-
   function resetUI() {
     resultsContainer.style.display = 'none';
     actionButtons.style.display = 'none';
+    const searchBar = document.getElementById('searchBar');
+    if (searchBar) searchBar.style.display = 'none';
     if (selectAllDuplicate) selectAllDuplicate.checked = false;
   }
+
+  function initSearchAndFilter() {
+    const searchBar = document.getElementById('searchInput');
+    const filterButtons = document.querySelectorAll('.filter-btn');
+
+    if (searchBar) {
+      searchBar.addEventListener('input', () => {
+        applyFilters();
+      });
+    }
+
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        btn.classList.toggle('active');
+        applyFilters();
+      });
+    });
+  }
+
+  function applyFilters() {
+    const searchInput = document.getElementById('searchInput');
+    const searchText = searchInput ? searchInput.value.toLowerCase() : '';
+    
+    const activeFilters = Array.from(document.querySelectorAll('.filter-btn.active'))
+      .map(btn => btn.dataset.filter);
+
+    const groups = duplicateList.querySelectorAll('.duplicate-group');
+    
+    groups.forEach(group => {
+      const items = group.querySelectorAll('.bookmark-item');
+      let groupHasVisibleItems = false;
+
+      items.forEach(item => {
+        const title = (item.dataset.title || '').toLowerCase();
+        const url = (item.dataset.url || '').toLowerCase();
+        const matchType = item.dataset.matchType;
+
+        const matchesSearch = !searchText || 
+          title.includes(searchText) || 
+          url.includes(searchText);
+
+        let matchesFilter = true;
+        if (activeFilters.length > 0) {
+          matchesFilter = activeFilters.some(filter => {
+            if (filter === 'url') return matchType === 'url';
+            if (filter === 'title') return matchType === 'title';
+            if (filter === 'domain') return matchType === 'domain' || matchType === 'title-domain';
+            return false;
+          });
+        }
+
+        if (matchesSearch && matchesFilter) {
+          item.style.display = 'flex';
+          groupHasVisibleItems = true;
+        } else {
+          item.style.display = 'none';
+        }
+      });
+
+      group.style.display = groupHasVisibleItems ? 'block' : 'none';
+    });
+  }
+
+  initSearchAndFilter();
 });

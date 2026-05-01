@@ -102,6 +102,18 @@
         <div id="scanScopeContainer" class="scan-scope">
             <!-- Dynamically populated -->
         </div>
+        <div class="search-bar" id="searchBar" style="display: none;">
+            <div class="search-input-wrapper">
+                <i>🔍</i>
+                <input type="text" id="searchInput" class="search-input" placeholder="搜索书签标题或URL...">
+            </div>
+            <div class="search-filters">
+                <button type="button" class="filter-btn" data-filter="all" data-i18n="filterAll">全部</button>
+                <button type="button" class="filter-btn" data-filter="invalid" data-i18n="filterInvalid">失效</button>
+                <button type="button" class="filter-btn" data-filter="warning" data-i18n="filterWarning">警告</button>
+                <button type="button" class="filter-btn" data-filter="folder" data-i18n="filterFolder">空文件夹</button>
+            </div>
+        </div>
 		<div class="button-group">
 			<button id="checkInvalid" data-i18n="checkInvalid">检测失效书签</button>
 			<button id="stopScan" style="display: none; background-color: var(--danger-color);" data-i18n="stopScan">停止检测</button>
