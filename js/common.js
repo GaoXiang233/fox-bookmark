@@ -218,7 +218,7 @@ const AppCommon = {
                             </div>
                             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                                 <button type="button" id="exportBookmarksBtn" class="secondary-btn" style="padding: 10px 16px; font-size: 13px;">
-                                    📄 导出书签 (JSON
+                                    📄 导出书签 (JSON)
                                 </button>
                                 <button type="button" id="exportBookmarksHtmlBtn" class="secondary-btn" style="padding: 10px 16px; font-size: 13px;">
                                     🌐 导出书签 (HTML)

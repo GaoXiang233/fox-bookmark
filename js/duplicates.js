@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function getMatchModeDisplay() {
-    const mode = AppCommon.matchMode || 'all';
+    const mode = (window.AppCommon && AppCommon.matchMode) || 'all';
     const modeMap = {
       'url': I18n.t('modeUrl') || '仅URL',
       'title': I18n.t('modeTitle') || '仅标题',
@@ -155,7 +155,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </div>
           <div style="font-size: 12px; color: var(--text-tertiary); margin-top: 4px;">
             ${I18n.t('currentMatchMode') || '当前匹配模式'}: ${getMatchModeDisplay()}
-            ${AppCommon.titleSimilarity ? ` | ${I18n.t('titleSimilarity') || '标题相似度'}: ${AppCommon.titleSimilarity}%` : ''}
+            ${window.AppCommon && AppCommon.titleSimilarity ? ` | ${I18n.t('titleSimilarity') || '标题相似度'}: ${AppCommon.titleSimilarity}%` : ''}
           </div>
         </div>
       </div>
@@ -172,7 +172,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const selectedIds = Array.from(scopeCheckboxes).map(cb => cb.value);
     
     if (selectedIds.length === 0) {
-      AppCommon.showToast(I18n.t('selectScope'), 'warning');
+      if (window.AppCommon) {
+        AppCommon.showToast(I18n.t('selectScope'), 'warning');
+      }
       return;
     }
 
@@ -186,9 +188,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     duplicateBookmarksCount = 0;
     updateStats();
 
-    AppCommon.showToast(`${I18n.t('scanning')}...`, 'info');
+    if (window.AppCommon) {
+        AppCommon.showToast(`${I18n.t('scanning')}...`, 'info');
+    }
 
-    currentDuplicateGroups = AppCommon.findDuplicateBookmarks(currentBookmarks);
+    if (window.AppCommon) {
+        currentDuplicateGroups = AppCommon.findDuplicateBookmarks(currentBookmarks);
+    } else {
+        currentDuplicateGroups = findDuplicateBookmarksSimple(currentBookmarks);
+    }
 
     duplicateUrlsCount = currentDuplicateGroups.length;
     duplicateBookmarksCount = currentDuplicateGroups.reduce((acc, group) => acc + group.bookmarks.length, 0);
@@ -199,12 +207,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     displayResults(currentDuplicateGroups, duration);
 
     const totalFound = duplicateBookmarksCount;
-    lastDuplicateScanId = AppCommon.addScanHistory('duplicate', scannedCount, totalFound, duration);
-    
-    AppCommon.showToast(
-      `${I18n.t('scanCompleted')} - 发现 ${duplicateUrlsCount} 组, ${duplicateBookmarksCount} 个重复书签`, 
-      'success'
-    );
+    if (window.AppCommon) {
+        lastDuplicateScanId = AppCommon.addScanHistory('duplicate', scannedCount, totalFound, duration);
+        AppCommon.showToast(
+          `${I18n.t('scanCompleted')} - 发现 ${duplicateUrlsCount} 组, ${duplicateBookmarksCount} 个重复书签`, 
+          'success'
+        );
+    }
   });
 
   selectAllDuplicate.addEventListener('change', () => {
@@ -243,6 +252,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (totalBookmarksElement) totalBookmarksElement.textContent = I18n.t('totalBookmarksLabel') + totalCount;
   }
 
+  function findDuplicateBookmarksSimple(bookmarks) {
+    const urlMap = new Map();
+    const groups = [];
+
+    for (const bookmark of bookmarks) {
+      const url = bookmark.url;
+      if (urlMap.has(url)) {
+        urlMap.get(url).push(bookmark);
+      } else {
+        urlMap.set(url, [bookmark]);
+      }
+    }
+
+    for (const [url, items] of urlMap) {
+      if (items.length >= 2) {
+        groups.push({
+          type: 'url',
+          url: url,
+          bookmarks: items.sort((a, b) => (a.dateAdded || 0) - (b.dateAdded || 0)),
+          similarity: 100
+        });
+      }
+    }
+
+    return groups;
+  }
+
   updateTotalBookmarks();
   initScanScope();
 
@@ -268,15 +304,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
     
-    AppCommon.showToast(I18n.t('smartKeepAlert', { count: totalChecked }), 'info');
+    if (window.AppCommon) {
+        AppCommon.showToast(I18n.t('smartKeepAlert', { count: totalChecked }), 'info');
+    }
   });
 
   document.addEventListener('keydown', (e) => {
-    if (AppCommon.checkShortcut(e, 'checkDuplicate')) {
+    if (window.AppCommon && AppCommon.checkShortcut(e, 'checkDuplicate')) {
       e.preventDefault();
       if (checkDuplicateBtn) checkDuplicateBtn.click();
     }
-    if (AppCommon.checkShortcut(e, 'deleteSelected')) {
+    if (window.AppCommon && AppCommon.checkShortcut(e, 'deleteSelected')) {
       e.preventDefault();
       if (actionButtons && actionButtons.style.display !== 'none') {
         deleteSelectedBtn.click();
@@ -290,7 +328,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const selectedCheckboxes = Array.from(currentList.querySelectorAll('input[type="checkbox"]:checked'));
     if (selectedCheckboxes.length === 0) {
-      AppCommon.showToast(I18n.t('selectItem'), 'warning');
+      if (window.AppCommon) {
+        AppCommon.showToast(I18n.t('selectItem'), 'warning');
+      }
       return;
     }
 
@@ -309,7 +349,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     const itemsForCommon = itemsToDelete.map(i => ({ id: i.id }));
-    const successCount = await AppCommon.moveToRecycleBin(itemsForCommon);
+    const successCount = window.AppCommon ? await AppCommon.moveToRecycleBin(itemsForCommon) : itemsToDelete.length;
       
     itemsToDelete.forEach(item => {
       const index = currentBookmarks.findIndex(b => b.id === item.id);
@@ -340,10 +380,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     duplicateBookmarksCount -= successCount;
     updateStats();
     
-    if (lastDuplicateScanId) {
+    if (lastDuplicateScanId && window.AppCommon) {
         AppCommon.updateHistoryCleaned(lastDuplicateScanId, successCount);
     }
-    AppCommon.showToast(I18n.t('moveToRecycleSuccess', { count: successCount }), 'success');
+    if (window.AppCommon) {
+        AppCommon.showToast(I18n.t('moveToRecycleSuccess', { count: successCount }), 'success');
+    }
     selectAllBox.checked = false;
   });
 

@@ -270,9 +270,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     emptyFolderCount = emptyFolders.length;
     updateStats();
 
-    const concurrency = AppCommon.concurrency || 5;
+    const concurrency = (window.AppCommon && AppCommon.concurrency) || 5;
     
-    AppCommon.showToast(`${I18n.t('scanning')} (${concurrency}并发)`, 'info');
+    if (window.AppCommon) {
+        AppCommon.showToast(`${I18n.t('scanning')} (${concurrency}并发)`, 'info');
+    }
 
     allResults = await checkBookmarksConcurrently(currentBookmarks, concurrency);
 
@@ -292,14 +294,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     
     if (statusText === I18n.t('scanCompleted')) {
-      lastInvalidScanId = AppCommon.addScanHistory('invalid', scannedCount, invalidCount + emptyFolderCount, duration);
-      AppCommon.showToast(`${I18n.t('scanCompleted')} - 发现 ${invalidCount} 个失效书签, ${emptyFolderCount} 个空文件夹`, 'success');
+      if (window.AppCommon) {
+        lastInvalidScanId = AppCommon.addScanHistory('invalid', scannedCount, invalidCount + emptyFolderCount, duration);
+        AppCommon.showToast(`${I18n.t('scanCompleted')} - 发现 ${invalidCount} 个失效书签, ${emptyFolderCount} 个空文件夹`, 'success');
+      }
     }
   });
 
   stopScanBtn.addEventListener('click', () => {
     isScanning = false;
-    AppCommon.showToast(I18n.t('scanCancelled'), 'info');
+    if (window.AppCommon) {
+        AppCommon.showToast(I18n.t('scanCancelled'), 'info');
+    }
   });
 
   selectAllInvalid.addEventListener('change', () => {
@@ -342,13 +348,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   initScanScope();
 
   document.addEventListener('keydown', (e) => {
-    if (AppCommon.checkShortcut(e, 'checkInvalid')) {
+    if (window.AppCommon && AppCommon.checkShortcut(e, 'checkInvalid')) {
       e.preventDefault();
       if (checkInvalidBtn && checkInvalidBtn.offsetParent !== null) {
         checkInvalidBtn.click();
       }
     }
-    if (AppCommon.checkShortcut(e, 'deleteSelected')) {
+    if (window.AppCommon && AppCommon.checkShortcut(e, 'deleteSelected')) {
       e.preventDefault();
       if (actionButtons && actionButtons.style.display !== 'none') {
         deleteSelectedBtn.click();
@@ -362,7 +368,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const selectedCheckboxes = Array.from(currentList.querySelectorAll('input[type="checkbox"]:checked'));
     if (selectedCheckboxes.length === 0) {
-      AppCommon.showToast(I18n.t('selectItem'), 'warning');
+      if (window.AppCommon) {
+        AppCommon.showToast(I18n.t('selectItem'), 'warning');
+      }
       return;
     }
 
@@ -386,7 +394,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     const itemsForCommon = itemsToDelete.map(i => ({ id: i.id }));
-    const successCount = await AppCommon.moveToRecycleBin(itemsForCommon);
+    const successCount = window.AppCommon ? await AppCommon.moveToRecycleBin(itemsForCommon) : itemsToDelete.length;
       
     itemsToDelete.forEach(item => {
       const index = currentBookmarks.findIndex(b => b.id === item.id);
@@ -397,10 +405,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     updateStats();
     
-    if (lastInvalidScanId) {
+    if (lastInvalidScanId && window.AppCommon) {
         AppCommon.updateHistoryCleaned(lastInvalidScanId, successCount);
     }
-    AppCommon.showToast(I18n.t('moveToRecycleSuccess', { count: successCount }), 'success');
+    if (window.AppCommon) {
+        AppCommon.showToast(I18n.t('moveToRecycleSuccess', { count: successCount }), 'success');
+    }
     selectAllBox.checked = false;
   });
 
